@@ -1,0 +1,19 @@
+﻿{
+  "expo": {
+    "name": "Mini-Caisse TN",
+    "slug": "mini-caisse-tn",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "description": "Caisse et stock pour épiceries tunisiennes",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "tn.minicaisse.app",
+      "versionCode": 1,
+      "permissions": ["CAMERA"]
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "tn.minicaisse.app"
+    }
+  }
+}
