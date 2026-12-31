@@ -1,7 +1,8 @@
-﻿import { supabase } from './supabase';import React, { useState, useMemo, useEffect } from 'react';
+import { supabase } from './supabase';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, SafeAreaView,
-  Modal, FlatList, TextInput
+  Modal, FlatList, TextInput, Alert
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -33,11 +34,12 @@ export default function App() {
   const [followedIds, setFollowedIds] = useState([]);
   const [sortieQty, setSortieQty] = useState({});
   const [loaded, setLoaded] = useState(false);
-
   const [editing, setEditing] = useState(null);
   const [editPrice, setEditPrice] = useState('');
   const [editCost, setEditCost] = useState('');
   const [editStock, setEditStock] = useState('');
+  const [scannedProduct, setScannedProduct] = useState(null);
+  const [showScanMenu, setShowScanMenu] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -65,7 +67,6 @@ export default function App() {
           if (saved.sales) setSales(saved.sales);
           if (saved.recentIds) setRecentIds(saved.recentIds);
         }
-
         const rawFollowed = await AsyncStorage.getItem(FOLLOWED_KEY);
         if (rawFollowed) setFollowedIds(JSON.parse(rawFollowed));
       } catch (e) {
@@ -142,12 +143,14 @@ export default function App() {
 
   const finalizeSale = async (paymentType) => {
     if (cart.length === 0) return;
+
     setProducts((prev) =>
       prev.map((p) => {
         const cartItem = cart.find((c) => c.id === p.id);
         return cartItem ? { ...p, stock: p.stock - cartItem.qty } : p;
       })
     );
+
     const sale = {
       total,
       cost: totalCost,
@@ -155,51 +158,51 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
     };
     setSales((prev) => [...prev, sale]);
-    // Synchronisation Supabase
-try {
-  const { data: saleData, error: saleError } = await supabase
-    .from('sales')
-    .insert({
-      shop_id: '00000000-0000-0000-0000-000000000000',
-      total,
-      cost: totalCost,
-      payment_type: paymentType === 'cash' ? 'cash' : 'credit',
-    })
-    .select()
-    .single();
 
-  if (saleError) throw saleError;
+    try {
+      const { data: saleData, error: saleError } = await supabase
+        .from('sales')
+        .insert({
+          shop_id: '00000000-0000-0000-0000-000000000000',
+          total,
+          cost: totalCost,
+          payment_type: paymentType === 'cash' ? 'cash' : 'credit',
+        })
+        .select()
+        .single();
 
-  const itemsToInsert = cart.map((item) => ({
-    sale_id: saleData.id,
-    product_id: null,
-    barcode: item.id,
-    name: item.name,
-    quantity: item.qty,
-    unit_price: item.price,
-    unit_cost: item.cost || 0,
-  }));
+      if (saleError) throw saleError;
 
-  const { error: itemsError } = await supabase
-    .from('sale_items')
-    .insert(itemsToInsert);
+      const itemsToInsert = cart.map((item) => ({
+        sale_id: saleData.id,
+        product_id: null,
+        barcode: item.id,
+        name: item.name,
+        quantity: item.qty,
+        unit_price: item.price,
+        unit_cost: item.cost || 0,
+      }));
 
-  if (itemsError) throw itemsError;
+      const { error: itemsError } = await supabase
+        .from('sale_items')
+        .insert(itemsToInsert);
 
-  if (paymentType === 'credit') {
-    await supabase.from('credits').insert({
-      shop_id: '00000000-0000-0000-0000-000000000000',
-      client_name: 'Client inconnu',
-      amount: total,
-      paid: false,
-      sale_id: saleData.id,
-    });
-  }
-} catch (e) {
-  console.log('Erreur sync Supabase:', e);
-}
+      if (itemsError) throw itemsError;
 
-setCart([]);
+      if (paymentType === 'credit') {
+        await supabase.from('credits').insert({
+          shop_id: '00000000-0000-0000-0000-000000000000',
+          client_name: 'Client inconnu',
+          amount: total,
+          paid: false,
+          sale_id: saleData.id,
+        });
+      }
+    } catch (e) {
+      console.log('Erreur sync Supabase:', e);
+    }
+
+    setCart([]);
     setShowCart(false);
     alert(`${t.saleSaved} (${paymentType === 'cash' ? t.cash : t.credit}) : ${total.toFixed(3)} DT`);
   };
@@ -287,12 +290,31 @@ setCart([]);
     setScanning(false);
     const found = products.find((p) => p.id === data);
     if (found) {
-      addToCart(found);
+      setScannedProduct(found);
+      setShowScanMenu(true);
       setRecentIds((prev) => [found.id, ...prev.filter((id) => id !== found.id)].slice(0, 8));
-      alert(`${t.productAdded} : ${found.name}`);
     } else {
       alert(`${t.unknownBarcode} : ${data}`);
     }
+  };
+
+  const handleScanAction = (action) => {
+    if (!scannedProduct) return;
+    
+    if (action === 'add') {
+      addToCart(scannedProduct);
+      alert(`${t.productAdded} : ${scannedProduct.name}`);
+    } else if (action === 'edit') {
+      openEdit(scannedProduct);
+    } else if (action === 'follow') {
+      toggleFollowed(scannedProduct.id);
+      const isFollowed = followedIds.includes(scannedProduct.id);
+      alert(lang === 'ar' 
+        ? (isFollowed ? 'تمت إضافة المتابعة' : 'تمت إزالة المتابعة') 
+        : (isFollowed ? 'Suivi ajouté' : 'Suivi retiré'));
+    }
+    setShowScanMenu(false);
+    setScannedProduct(null);
   };
 
   const openEdit = (product) => {
@@ -306,6 +328,7 @@ setCart([]);
     const newPrice = parseFloat(editPrice.replace(',', '.'));
     const newCost = parseFloat(editCost.replace(',', '.'));
     const newStock = parseInt(editStock, 10);
+
     if (isNaN(newPrice) || newPrice < 0) {
       alert(lang === 'ar' ? 'سعر البيع غير صالح' : 'Prix de vente invalide');
       return;
@@ -314,6 +337,7 @@ setCart([]);
       alert(lang === 'ar' ? 'المخزون غير صالح' : 'Stock invalide');
       return;
     }
+
     setProducts((prev) =>
       prev.map((p) =>
         p.id === editing.id
@@ -383,6 +407,7 @@ setCart([]);
     const out = item.stock <= 0;
     const cartItem = cart.find((c) => c.id === item.id);
     const isFollowed = followedIds.includes(item.id);
+
     return (
       <View style={[styles.productRow, { flexDirection: rowDir }, out && styles.outOfStock, low && !out && styles.lowStock]}>
         <TouchableOpacity style={styles.starBtn} onPress={() => toggleFollowed(item.id)}>
@@ -392,7 +417,7 @@ setCart([]);
           <Text style={[styles.productName, { textAlign }]}>{item.name}</Text>
           <Text style={[styles.productMeta, { textAlign }]}>
             {item.id} {low && !out ? `• ${t.lowStock}` : ''}
-            {cartItem ? ` • ${t.inCartShort} : ${cartItem.qty}` : ''}
+            {cartItem ? `• ${t.inCartShort} : ${cartItem.qty}` : ''}
           </Text>
         </TouchableOpacity>
         <View style={styles.rightCol}>
@@ -558,6 +583,61 @@ setCart([]);
         </View>
       </Modal>
 
+      <Modal visible={showScanMenu} animationType="slide" transparent>
+        <View style={styles.reportOverlay}>
+          <View style={styles.reportBox}>
+            <Text style={styles.reportTitle}>
+              {lang === 'ar' ? 'إجراء للمنتج' : 'Action pour le produit'}
+            </Text>
+            {scannedProduct && (
+              <>
+                <Text style={styles.editName}>{scannedProduct.name}</Text>
+                <Text style={[styles.reportLine, { textAlign }]}>
+                  {t.sellingPrice} : {scannedProduct.price.toFixed(3)} DT
+                </Text>
+                <Text style={[styles.reportLine, { textAlign }]}>
+                  {t.currentStock} : {scannedProduct.stock}
+                </Text>
+              </>
+            )}
+            
+            <View style={styles.scanActionsContainer}>
+              <TouchableOpacity 
+                style={[styles.scanActionBtn, { backgroundColor: '#2E7D32' }]} 
+                onPress={() => handleScanAction('add')}
+              >
+                <Text style={styles.btnText}>➕ {lang === 'ar' ? 'إضافة إلى السلة' : 'Ajouter au panier'}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={[styles.scanActionBtn, { backgroundColor: '#1976D2' }]} 
+                onPress={() => handleScanAction('edit')}
+              >
+                <Text style={styles.btnText}>✏️ {t.edit}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={[styles.scanActionBtn, { backgroundColor: '#FFC107' }]} 
+                onPress={() => handleScanAction('follow')}
+              >
+                <Text style={[styles.btnText, { color: '#000' }]}>
+                  ⭐ {lang === 'ar' 
+                    ? (followedIds.includes(scannedProduct?.id) ? 'إلغاء المتابعة' : 'متابعة') 
+                    : (followedIds.includes(scannedProduct?.id) ? 'Retirer le suivi' : 'Suivre')}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={[styles.scanActionBtn, { backgroundColor: '#999' }]} 
+                onPress={() => { setShowScanMenu(false); setScannedProduct(null); }}
+              >
+                <Text style={styles.btnText}>❌ {t.cancel}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showCart} animationType="slide" transparent>
         <View style={styles.reportOverlay}>
           <View style={styles.reportBox}>
@@ -598,7 +678,7 @@ setCart([]);
             </Text>
             {followedProducts.length === 0 ? (
               <Text style={styles.emptyCart}>
-                {lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : 'Ajoutez des produits avec l’étoile ★'}
+                {lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : 'Ajoutez des produits avec l'étoile ★'}
               </Text>
             ) : (
               <FlatList
@@ -772,4 +852,6 @@ const styles = StyleSheet.create({
   deleteBtn: { backgroundColor: '#D32F2F', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginHorizontal: 3 },
   deleteBtnText: { color: '#FFF', fontSize: 14, fontWeight: 'bold' },
   sortieInput: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DDD', borderRadius: 6, paddingVertical: 2, paddingHorizontal: 6, fontSize: 15, marginHorizontal: 6, minWidth: 44, textAlign: 'center' },
+  scanActionsContainer: { marginTop: 20, gap: 10 },
+  scanActionBtn: { padding: 14, borderRadius: 8, alignItems: 'center' },
 });
