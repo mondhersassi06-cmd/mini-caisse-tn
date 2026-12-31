@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import { supabase } from './supabase';import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, SafeAreaView,
   Modal, FlatList, TextInput
@@ -140,7 +140,7 @@ export default function App() {
   const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const totalCost = cart.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
 
-  const finalizeSale = (paymentType) => {
+  const finalizeSale = async (paymentType) => {
     if (cart.length === 0) return;
     setProducts((prev) =>
       prev.map((p) => {
@@ -155,7 +155,51 @@ export default function App() {
       time: new Date().toLocaleTimeString(),
     };
     setSales((prev) => [...prev, sale]);
-    setCart([]);
+    // Synchronisation Supabase
+try {
+  const { data: saleData, error: saleError } = await supabase
+    .from('sales')
+    .insert({
+      shop_id: '00000000-0000-0000-0000-000000000000',
+      total,
+      cost: totalCost,
+      payment_type: paymentType === 'cash' ? 'cash' : 'credit',
+    })
+    .select()
+    .single();
+
+  if (saleError) throw saleError;
+
+  const itemsToInsert = cart.map((item) => ({
+    sale_id: saleData.id,
+    product_id: null,
+    barcode: item.id,
+    name: item.name,
+    quantity: item.qty,
+    unit_price: item.price,
+    unit_cost: item.cost || 0,
+  }));
+
+  const { error: itemsError } = await supabase
+    .from('sale_items')
+    .insert(itemsToInsert);
+
+  if (itemsError) throw itemsError;
+
+  if (paymentType === 'credit') {
+    await supabase.from('credits').insert({
+      shop_id: '00000000-0000-0000-0000-000000000000',
+      client_name: 'Client inconnu',
+      amount: total,
+      paid: false,
+      sale_id: saleData.id,
+    });
+  }
+} catch (e) {
+  console.log('Erreur sync Supabase:', e);
+}
+
+setCart([]);
     setShowCart(false);
     alert(`${t.saleSaved} (${paymentType === 'cash' ? t.cash : t.credit}) : ${total.toFixed(3)} DT`);
   };
