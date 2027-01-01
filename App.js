@@ -2,12 +2,13 @@ import { supabase } from './supabase';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, SafeAreaView,
-  Modal, FlatList, TextInput, Alert
+  Modal, FlatList, TextInput, Alert, ActivityIndicator
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PRODUCTS as INITIAL_PRODUCTS } from './assets/products';
 import { translations } from './translations';
+import SuperAdminDashboard from './SuperAdminDashboard';
 
 const LOW_STOCK_THRESHOLD = 5;
 const STORAGE_KEY = '@mini_caisse_tn_v4';
@@ -18,6 +19,10 @@ export default function App() {
   const [lang, setLang] = useState('ar');
   const t = translations[lang];
   const isAR = lang === 'ar';
+
+  // === NOUVEAU : États pour la gestion du rôle utilisateur ===
+  const [userRole, setUserRole] = useState(null); // 'merchant' ou 'super_admin'
+  const [roleLoading, setRoleLoading] = useState(true);
 
   const [products, setProducts] = useState(
     INITIAL_PRODUCTS.map((p) => ({ ...p, cost: 0.750 }))
@@ -65,6 +70,41 @@ export default function App() {
         if (rawFollowed) setFollowedIds(JSON.parse(rawFollowed));
       } catch (e) { console.log('Erreur chargement:', e); }
       setLoaded(true);
+    })();
+  }, []);
+
+  // === NOUVEAU : Vérification du rôle utilisateur (super-admin vs marchand) ===
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (!user) {
+          // Pas d'utilisateur connecté : on affiche l'app marchands par défaut
+          setUserRole('merchant');
+          setRoleLoading(false);
+          return;
+        }
+
+        // Vérifier si l'utilisateur est dans la table super_admins
+        const { data: superAdmin, error } = await supabase
+          .from('super_admins')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .single();
+
+        if (superAdmin && !error) {
+          setUserRole('super_admin');
+        } else {
+          setUserRole('merchant');
+        }
+      } catch (error) {
+        console.error('Erreur vérification rôle:', error);
+        setUserRole('merchant');
+      } finally {
+        setRoleLoading(false);
+      }
     })();
   }, []);
 
@@ -127,18 +167,18 @@ export default function App() {
 
   const resetAll = () => { setProducts(INITIAL_PRODUCTS.map((p) => ({ ...p, cost: 0.750 }))); setSales([]); setRecentIds([]); setCart([]); setSortieQty({}); alert(lang === 'ar' ? 'تمت إعادة التعيين' : 'Réinitialisé'); };
   const openScanner = async () => { if (!permission?.granted) { const res = await requestPermission(); if (!res.granted) { alert(lang === 'ar' ? 'تم رفض إذن الكاميرا' : 'Permission caméra refusée'); return; } } setScanning(true); };
-  
+
   const handleBarCodeScanned = ({ data }) => {
     setScanning(false);
     const found = products.find((p) => p.id === data);
-    if (found) { setScannedProduct(found); setShowScanMenu(true); setRecentIds((prev) => [found.id, ...prev.filter((id) => id !== found.id)].slice(0, 8)); } 
+    if (found) { setScannedProduct(found); setShowScanMenu(true); setRecentIds((prev) => [found.id, ...prev.filter((id) => id !== found.id)].slice(0, 8)); }
     else { alert(`${t.unknownBarcode} : ${data}`); }
   };
 
   const handleScanAction = (action) => {
     if (!scannedProduct) return;
-    if (action === 'add') { addToCart(scannedProduct); alert(`${t.productAdded} : ${scannedProduct.name}`); } 
-    else if (action === 'edit') { openEdit(scannedProduct); } 
+    if (action === 'add') { addToCart(scannedProduct); alert(`${t.productAdded} : ${scannedProduct.name}`); }
+    else if (action === 'edit') { openEdit(scannedProduct); }
     else if (action === 'follow') { toggleFollowed(scannedProduct.id); alert(lang === 'ar' ? (followedIds.includes(scannedProduct.id) ? 'تمت إضافة المتابعة' : 'تمت إزالة المتابعة') : (followedIds.includes(scannedProduct.id) ? 'Suivi ajouté' : 'Suivi retiré')); }
     setShowScanMenu(false); setScannedProduct(null);
   };
@@ -199,6 +239,23 @@ export default function App() {
     </View>
   );
 
+  // === NOUVEAU : Écran de chargement pendant la vérification du rôle ===
+  if (roleLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#2E7D32" />
+        <Text style={styles.loadingText}>{lang === 'ar' ? 'جاري التحميل...' : 'Chargement...'}</Text>
+      </View>
+    );
+  }
+
+  // === NOUVEAU : Redirection DISCRÈTE vers le dashboard super-admin ===
+  // Aucun indice visible pour les marchands - ils ne voient jamais cet écran
+  if (userRole === 'super_admin') {
+    return <SuperAdminDashboard />;
+  }
+
+  // === CODE EXISTANT INTACT : Interface marchands ===
   return (
     <SafeAreaView style={styles.safe}>
       <View style={[styles.header, { flexDirection: rowDir }]}>
@@ -225,7 +282,7 @@ export default function App() {
         </View>
       </View>
       <Modal visible={scanning} animationType="slide"><View style={styles.scannerContainer}><CameraView style={StyleSheet.absoluteFillObject} facing="back" onBarcodeScanned={scanning ? handleBarCodeScanned : undefined} /><TouchableOpacity style={styles.closeScanBtn} onPress={() => setScanning(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity></View></Modal>
-      
+
       <Modal visible={showScanMenu} animationType="slide" transparent>
         <View style={styles.reportOverlay}>
           <View style={styles.reportBox}>
@@ -242,7 +299,7 @@ export default function App() {
       </Modal>
 
       <Modal visible={showCart} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.cartTotal}</Text>{cart.length === 0 ? (<Text style={styles.emptyCart}>{t.emptyCart}</Text>) : (<FlatList data={cart} keyExtractor={(item) => item.id} renderItem={renderCartItem} style={{ maxHeight: 300 }} />)}<Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {total.toFixed(3)} DT</Text><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCart(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, cart.length === 0 && styles.disabledBtn]} onPress={() => finalizeSale('cash')} disabled={cart.length === 0}><Text style={styles.btnText}>{t.cash}</Text></TouchableOpacity></View></View></View></Modal>
-      <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : 'Ajoutez des produits avec l’étoile ★'}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
+      <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : 'Ajoutez des produits avec l'étoile ★'}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
       <Modal visible={editing !== null} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.editProduct}</Text><Text style={styles.editName}>{editing?.name}</Text><Text style={[styles.editLabel, { textAlign }]}>{t.sellingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.buyingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editCost} onChangeText={setEditCost} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.currentStock}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editStock} onChangeText={setEditStock} keyboardType="number-pad" /><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(null)}><Text style={styles.btnText}>{t.cancel}</Text></TouchableOpacity><TouchableOpacity style={styles.saveBtn} onPress={saveEdit}><Text style={styles.btnText}>{t.save}</Text></TouchableOpacity></View></View></View></Modal>
       <Modal visible={showReport} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.dayReport}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.salesCount} : {report.count}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.cashTotal} : {report.cash.toFixed(3)} DT</Text><Text style={[styles.reportLine, { textAlign }]}>{t.creditTotal} : {report.credit.toFixed(3)} DT</Text><Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {report.total.toFixed(3)} DT</Text><Text style={[styles.reportMargin, { textAlign }]}>{t.grossMargin} : {report.margin.toFixed(3)} DT</Text><Text style={styles.reportSubtitle}>{t.shopStock}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.references} : {stockStats.refs}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.unitsInStock} : {stockStats.totalUnits}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.lowStockCount} : {stockStats.lowCount}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.outOfStock} : {stockStats.outCount}</Text><TouchableOpacity style={styles.resetBtn} onPress={resetAll}><Text style={styles.btnText}>{t.resetAll}</Text></TouchableOpacity><TouchableOpacity style={styles.closeReportBtn} onPress={() => setShowReport(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity></View></View></Modal>
     </SafeAreaView>
@@ -250,6 +307,19 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  // === NOUVEAU : Styles pour l'écran de chargement ===
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F5',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#666',
+  },
+
   safe: { flex: 1, backgroundColor: '#F5F5F5' },
   header: { padding: 16, backgroundColor: '#2E7D32', justifyContent: 'space-between', alignItems: 'center' },
   title: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
