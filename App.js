@@ -49,6 +49,9 @@ export default function App() {
   
   // === NOUVEAU : État pour le générateur QR ===
   const [showQRGenerator, setShowQRGenerator] = useState(false);
+  
+  // === NOUVEAU : État pour la connexion admin ===
+  const [loggingIn, setLoggingIn] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -194,6 +197,38 @@ export default function App() {
     setEditing(null);
   };
 
+  // === FONCTION DE CONNEXION ADMIN (MODIFIÉE) ===
+  const handleAdminLogin = async () => {
+    setLoggingIn(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: 'admin@minicaiss.tn', 
+      password: 'Admin2026!', 
+    });
+    
+    if (error) {
+      alert('Erreur de connexion: ' + error.message);
+      setLoggingIn(false);
+    } else {
+      alert('Connexion réussie ! Bascule vers l\'espace Admin...');
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: superAdmin } = await supabase
+          .from('super_admins')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .single();
+        
+        if (superAdmin) {
+          setUserRole('super_admin');
+        } else {
+          setUserRole('merchant');
+        }
+      }
+    }
+    setLoggingIn(false);
+  };
+
   const report = useMemo(() => { let cash = 0, credit = 0, cost = 0; sales.forEach((s) => { if (s.type === 'cash') cash += s.total; else credit += s.total; cost += s.cost || 0; }); return { count: sales.length, cash, credit, total: cash + credit, margin: cash + credit - cost }; }, [sales]);
   const stockStats = useMemo(() => { const totalUnits = products.reduce((s, p) => s + p.stock, 0); const lowCount = products.filter((p) => p.stock <= LOW_STOCK_THRESHOLD && p.stock > 0).length; const outCount = products.filter((p) => p.stock <= 0).length; return { totalUnits, lowCount, outCount, refs: products.length }; }, [products]);
   const filteredProducts = useMemo(() => { const q = search.trim().toLowerCase(); if (!q) return products; return products.filter((p) => p.name.toLowerCase().includes(q) || p.id.includes(q)); }, [products, search]);
@@ -270,10 +305,13 @@ export default function App() {
           <TouchableOpacity onPress={() => setShowReport(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.report}</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowSorties(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{lang === 'ar' ? 'المخرجات' : 'Sorties'}</Text></TouchableOpacity>
           <TouchableOpacity onPress={openScanner} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.scan}</Text></TouchableOpacity>
-          {/* === NOUVEAU BOUTON QR === */}
-          <TouchableOpacity onPress={() => setShowQRGenerator(true)} style={styles.headerBtn}>
-            <Text style={styles.headerBtnText}>QR</Text>
+          <TouchableOpacity onPress={() => setShowQRGenerator(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>QR</Text></TouchableOpacity>
+          
+          {/* === BOUTON DE CONNEXION ADMIN === */}
+          <TouchableOpacity onPress={handleAdminLogin} style={[styles.headerBtn, { backgroundColor: '#EF6C00' }]}>
+            <Text style={[styles.headerBtnText, { color: '#FFF' }]}>{loggingIn ? '...' : '🔒 Admin'}</Text>
           </TouchableOpacity>
+          
           <TouchableOpacity onPress={toggleLang} style={styles.langBtn}><Text style={styles.headerBtnText}>{t.language}</Text></TouchableOpacity>
         </View>
       </View>
@@ -310,7 +348,6 @@ export default function App() {
 
       <Modal visible={showCart} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.cartTotal}</Text>{cart.length === 0 ? (<Text style={styles.emptyCart}>{t.emptyCart}</Text>) : (<FlatList data={cart} keyExtractor={(item) => item.id} renderItem={renderCartItem} style={{ maxHeight: 300 }} />)}<Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {total.toFixed(3)} DT</Text><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCart(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, cart.length === 0 && styles.disabledBtn]} onPress={() => finalizeSale('cash')} disabled={cart.length === 0}><Text style={styles.btnText}>{t.cash}</Text></TouchableOpacity></View></View></View></Modal>
       
-      {/* === CORRECTION APPLIQUÉE : Doubles quotes pour "l'étoile" === */}
       <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : "Ajoutez des produits avec l'étoile ★"}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
       
       <Modal visible={editing !== null} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.editProduct}</Text><Text style={styles.editName}>{editing?.name}</Text><Text style={[styles.editLabel, { textAlign }]}>{t.sellingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.buyingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editCost} onChangeText={setEditCost} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.currentStock}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editStock} onChangeText={setEditStock} keyboardType="number-pad" /><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(null)}><Text style={styles.btnText}>{t.cancel}</Text></TouchableOpacity><TouchableOpacity style={styles.saveBtn} onPress={saveEdit}><Text style={styles.btnText}>{t.save}</Text></TouchableOpacity></View></View></View></Modal>
