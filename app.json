@@ -37,6 +37,11 @@
           "cameraPermission": "Autoriser Mini-Caisse TN à accéder à votre caméra pour scanner les codes-barres et les QR codes des produits."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "222da2a9-d3f7-4991-bdfd-cbbefb8bdd04"
+      }
+    }
   }
 }
