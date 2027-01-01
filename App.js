@@ -194,35 +194,52 @@ export default function App() {
   const handleAdminLogin = async () => {
     setLoggingIn(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      alert('🔄 Étape 1 : Tentative de connexion...');
+      
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
         email: 'admin@minicaiss.tn', 
         password: 'Admin2026!', 
       });
       
-      if (error) {
-        alert('Erreur: ' + error.message);
+      if (signInError) {
+        alert('❌ Échec Étape 1 : ' + signInError.message);
         setLoggingIn(false);
         return;
       }
       
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: superAdmin, error: adminError } = await supabase
-          .from('super_admins')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .single();
-        
-        if (superAdmin && !adminError) {
-          setUserRole('super_admin');
-        } else {
-          setUserRole('merchant');
-          alert('Compte non reconnu comme admin');
-        }
+      alert('✅ Étape 1 réussie !\nID Utilisateur : ' + signInData.user.id);
+      
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) {
+        alert('❌ Échec Étape 2 : ' + (userError ? userError.message : 'Utilisateur introuvable'));
+        setLoggingIn(false);
+        return;
+      }
+      
+      alert('🔄 Étape 2 réussie !\nVérification de la table super_admins...');
+      
+      const { data: superAdmin, error: adminError } = await supabase
+        .from('super_admins')
+        .select('id, user_id, email, is_active')
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .single();
+      
+      if (adminError) {
+        alert('❌ Échec Étape 3 (Requête Base de Données) :\nMessage : ' + adminError.message + '\nDétails : ' + (adminError.details || 'Aucun') + '\nIndice : ' + (adminError.hint || 'Aucun'));
+        setLoggingIn(false);
+        return;
+      }
+      
+      if (superAdmin) {
+        alert('🎉 SUCCÈS TOTAL ! Bienvenue Super-Admin.');
+        setUserRole('super_admin');
+      } else {
+        alert('❌ Échec Étape 3 :\nL\'utilisateur est connecté, mais aucune ligne "super_admin" ne correspond à son ID dans la base de données.');
+        setUserRole('merchant');
       }
     } catch (e) {
-      alert('Erreur: ' + e.message);
+      alert('❌ Erreur inattendue : ' + e.message);
     }
     setLoggingIn(false);
   };
@@ -298,7 +315,6 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      {/* === EN-TÊTE AMÉLIORÉ SUR 2 LIGNES === */}
       <View style={styles.header}>
         <Text style={styles.title}>{t.appTitle}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.headerButtonsContainer}>
