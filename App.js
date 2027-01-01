@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PRODUCTS as INITIAL_PRODUCTS } from './assets/products';
 import { translations } from './translations';
 import SuperAdminDashboard from './SuperAdminDashboard';
+import QRCodeGenerator from './QRCodeGenerator';
 
 const LOW_STOCK_THRESHOLD = 5;
 const STORAGE_KEY = '@mini_caisse_tn_v4';
@@ -20,8 +21,8 @@ export default function App() {
   const t = translations[lang];
   const isAR = lang === 'ar';
 
-  // === NOUVEAU : États pour la gestion du rôle utilisateur ===
-  const [userRole, setUserRole] = useState(null); // 'merchant' ou 'super_admin'
+  // === ÉTATS POUR LA GESTION DU RÔLE UTILISATEUR ===
+  const [userRole, setUserRole] = useState(null);
   const [roleLoading, setRoleLoading] = useState(true);
 
   const [products, setProducts] = useState(
@@ -45,6 +46,9 @@ export default function App() {
   const [editStock, setEditStock] = useState('');
   const [scannedProduct, setScannedProduct] = useState(null);
   const [showScanMenu, setShowScanMenu] = useState(false);
+  
+  // === NOUVEAU : État pour le générateur QR ===
+  const [showQRGenerator, setShowQRGenerator] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -73,7 +77,7 @@ export default function App() {
     })();
   }, []);
 
-  // === NOUVEAU : Vérification du rôle utilisateur (super-admin vs marchand) ===
+  // === VÉRIFICATION DU RÔLE UTILISATEUR ===
   useEffect(() => {
     (async () => {
       try {
@@ -237,7 +241,7 @@ export default function App() {
     </View>
   );
 
-  // === NOUVEAU : Écran de chargement pendant la vérification du rôle ===
+  // === ÉCRAN DE CHARGEMENT ===
   if (roleLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -247,12 +251,17 @@ export default function App() {
     );
   }
 
-  // === NOUVEAU : Redirection DISCRÈTE vers le dashboard super-admin ===
+  // === REDIRECTION SUPER-ADMIN ===
   if (userRole === 'super_admin') {
     return <SuperAdminDashboard />;
   }
 
-  // === CODE EXISTANT INTACT : Interface marchands ===
+  // === GÉNÉRATEUR QR CODE ===
+  if (showQRGenerator) {
+    return <QRCodeGenerator products={products} lang={lang} onClose={() => setShowQRGenerator(false)} />;
+  }
+
+  // === INTERFACE MARCHAND NORMALE ===
   return (
     <SafeAreaView style={styles.safe}>
       <View style={[styles.header, { flexDirection: rowDir }]}>
@@ -261,6 +270,10 @@ export default function App() {
           <TouchableOpacity onPress={() => setShowReport(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.report}</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowSorties(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{lang === 'ar' ? 'المخرجات' : 'Sorties'}</Text></TouchableOpacity>
           <TouchableOpacity onPress={openScanner} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.scan}</Text></TouchableOpacity>
+          {/* === NOUVEAU BOUTON QR === */}
+          <TouchableOpacity onPress={() => setShowQRGenerator(true)} style={styles.headerBtn}>
+            <Text style={styles.headerBtnText}>QR</Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={toggleLang} style={styles.langBtn}><Text style={styles.headerBtnText}>{t.language}</Text></TouchableOpacity>
         </View>
       </View>
@@ -297,7 +310,7 @@ export default function App() {
 
       <Modal visible={showCart} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.cartTotal}</Text>{cart.length === 0 ? (<Text style={styles.emptyCart}>{t.emptyCart}</Text>) : (<FlatList data={cart} keyExtractor={(item) => item.id} renderItem={renderCartItem} style={{ maxHeight: 300 }} />)}<Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {total.toFixed(3)} DT</Text><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCart(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, cart.length === 0 && styles.disabledBtn]} onPress={() => finalizeSale('cash')} disabled={cart.length === 0}><Text style={styles.btnText}>{t.cash}</Text></TouchableOpacity></View></View></View></Modal>
       
-      {/* === CORRECTION APPLIQUÉE ICI : Doubles quotes pour "l'étoile" === */}
+      {/* === CORRECTION APPLIQUÉE : Doubles quotes pour "l'étoile" === */}
       <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : "Ajoutez des produits avec l'étoile ★"}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
       
       <Modal visible={editing !== null} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.editProduct}</Text><Text style={styles.editName}>{editing?.name}</Text><Text style={[styles.editLabel, { textAlign }]}>{t.sellingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.buyingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editCost} onChangeText={setEditCost} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.currentStock}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editStock} onChangeText={setEditStock} keyboardType="number-pad" /><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(null)}><Text style={styles.btnText}>{t.cancel}</Text></TouchableOpacity><TouchableOpacity style={styles.saveBtn} onPress={saveEdit}><Text style={styles.btnText}>{t.save}</Text></TouchableOpacity></View></View></View></Modal>
