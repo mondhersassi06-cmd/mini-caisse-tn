@@ -80,13 +80,11 @@ export default function App() {
         const { data: { user } } = await supabase.auth.getUser();
 
         if (!user) {
-          // Pas d'utilisateur connecté : on affiche l'app marchands par défaut
           setUserRole('merchant');
           setRoleLoading(false);
           return;
         }
 
-        // Vérifier si l'utilisateur est dans la table super_admins
         const { data: superAdmin, error } = await supabase
           .from('super_admins')
           .select('id')
@@ -250,7 +248,6 @@ export default function App() {
   }
 
   // === NOUVEAU : Redirection DISCRÈTE vers le dashboard super-admin ===
-  // Aucun indice visible pour les marchands - ils ne voient jamais cet écran
   if (userRole === 'super_admin') {
     return <SuperAdminDashboard />;
   }
@@ -299,7 +296,10 @@ export default function App() {
       </Modal>
 
       <Modal visible={showCart} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.cartTotal}</Text>{cart.length === 0 ? (<Text style={styles.emptyCart}>{t.emptyCart}</Text>) : (<FlatList data={cart} keyExtractor={(item) => item.id} renderItem={renderCartItem} style={{ maxHeight: 300 }} />)}<Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {total.toFixed(3)} DT</Text><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCart(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, cart.length === 0 && styles.disabledBtn]} onPress={() => finalizeSale('cash')} disabled={cart.length === 0}><Text style={styles.btnText}>{t.cash}</Text></TouchableOpacity></View></View></View></Modal>
-      <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : 'Ajoutez des produits avec l'étoile ★'}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
+      
+      {/* === CORRECTION APPLIQUÉE ICI : Doubles quotes pour "l'étoile" === */}
+      <Modal visible={showSorties} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{lang === 'ar' ? 'المخرجات اليومية' : 'Sorties du jour'}</Text><Text style={[styles.editLabel, { textAlign }]}>{lang === 'ar' ? 'المنتجات المتابعة ★' : 'Produits suivis ★'}</Text>{followedProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'أضف منتجات إلى المتابعة بالنجمة ★' : "Ajoutez des produits avec l'étoile ★"}</Text>) : (<FlatList data={followedProducts} keyExtractor={(item) => item.id} renderItem={renderSortieItem} style={{ maxHeight: 280 }} />)}<Text style={[styles.editLabel, { textAlign, marginTop: 10 }]}>{lang === 'ar' ? 'قائمة إعادة التزويد (مخزون منخفض)' : 'Liste de réappro (stock bas)'}</Text>{lowStockProducts.length === 0 ? (<Text style={styles.emptyCart}>{lang === 'ar' ? 'لا يوجد' : 'Aucun'}</Text>) : (<Text style={[styles.reportLine, { textAlign }]}>{lowStockProducts.slice(0, 10).map((p) => `${p.name} (${p.stock})`).join(' • ')}</Text>)}<View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setShowSorties(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity><TouchableOpacity style={[styles.saveBtn, followedProducts.length === 0 && styles.disabledBtn]} onPress={validateSorties} disabled={followedProducts.length === 0}><Text style={styles.btnText}>{lang === 'ar' ? 'تأكيد المخرجات' : 'Valider sorties'}</Text></TouchableOpacity></View></View></View></Modal>
+      
       <Modal visible={editing !== null} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.editProduct}</Text><Text style={styles.editName}>{editing?.name}</Text><Text style={[styles.editLabel, { textAlign }]}>{t.sellingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.buyingPrice}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editCost} onChangeText={setEditCost} keyboardType="decimal-pad" /><Text style={[styles.editLabel, { textAlign }]}>{t.currentStock}</Text><TextInput style={[styles.editInput, { textAlign }]} value={editStock} onChangeText={setEditStock} keyboardType="number-pad" /><View style={[styles.editButtonsRow, { flexDirection: rowDir }]}><TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(null)}><Text style={styles.btnText}>{t.cancel}</Text></TouchableOpacity><TouchableOpacity style={styles.saveBtn} onPress={saveEdit}><Text style={styles.btnText}>{t.save}</Text></TouchableOpacity></View></View></View></Modal>
       <Modal visible={showReport} animationType="slide" transparent><View style={styles.reportOverlay}><View style={styles.reportBox}><Text style={styles.reportTitle}>{t.dayReport}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.salesCount} : {report.count}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.cashTotal} : {report.cash.toFixed(3)} DT</Text><Text style={[styles.reportLine, { textAlign }]}>{t.creditTotal} : {report.credit.toFixed(3)} DT</Text><Text style={[styles.reportTotal, { textAlign }]}>{t.total} : {report.total.toFixed(3)} DT</Text><Text style={[styles.reportMargin, { textAlign }]}>{t.grossMargin} : {report.margin.toFixed(3)} DT</Text><Text style={styles.reportSubtitle}>{t.shopStock}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.references} : {stockStats.refs}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.unitsInStock} : {stockStats.totalUnits}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.lowStockCount} : {stockStats.lowCount}</Text><Text style={[styles.reportLine, { textAlign }]}>{t.outOfStock} : {stockStats.outCount}</Text><TouchableOpacity style={styles.resetBtn} onPress={resetAll}><Text style={styles.btnText}>{t.resetAll}</Text></TouchableOpacity><TouchableOpacity style={styles.closeReportBtn} onPress={() => setShowReport(false)}><Text style={styles.btnText}>{t.close}</Text></TouchableOpacity></View></View></Modal>
     </SafeAreaView>
@@ -307,19 +307,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  // === NOUVEAU : Styles pour l'écran de chargement ===
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F5F5F5',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F5F5' },
+  loadingText: { marginTop: 16, fontSize: 16, color: '#666' },
   safe: { flex: 1, backgroundColor: '#F5F5F5' },
   header: { padding: 16, backgroundColor: '#2E7D32', justifyContent: 'space-between', alignItems: 'center' },
   title: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
