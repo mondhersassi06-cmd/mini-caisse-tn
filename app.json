@@ -1,24 +1,42 @@
 {
   "expo": {
+    "owner": "morgan-epiceries-team",
     "name": "Mini-Caisse TN",
     "slug": "epicerie-tunisienne",
     "version": "1.0.0",
     "orientation": "portrait",
-    "description": "Caisse et stock pour épiceries tunisiennes",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "android": {
-      "package": "tn.minicaisse.app",
-      "versionCode": 1,
-      "permissions": ["CAMERA"]
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#2E7D32"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "tn.minicaisse.app"
+      "bundleIdentifier": "com.morganepiceries.minicaissetn"
     },
-    "extra": {
-      "eas": {
-        "projectId": "d6b9ebad-3b81-45db-ad11-99b7f56fca52"
-      }
-    }
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2E7D32"
+      },
+      "package": "com.morganepiceries.minicaissetn",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Autoriser Mini-Caisse TN à accéder à votre caméra pour scanner les codes-barres et les QR codes des produits."
+        }
+      ]
+    ]
   }
 }
