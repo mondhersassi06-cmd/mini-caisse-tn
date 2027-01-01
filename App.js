@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, SafeAreaView,
-  Modal, FlatList, TextInput, Alert, ActivityIndicator
+  Modal, FlatList, TextInput, Alert, ActivityIndicator, ScrollView
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -21,7 +21,6 @@ export default function App() {
   const t = translations[lang];
   const isAR = lang === 'ar';
 
-  // === ÉTATS POUR LA GESTION DU RÔLE UTILISATEUR ===
   const [userRole, setUserRole] = useState(null);
   const [roleLoading, setRoleLoading] = useState(true);
 
@@ -46,11 +45,7 @@ export default function App() {
   const [editStock, setEditStock] = useState('');
   const [scannedProduct, setScannedProduct] = useState(null);
   const [showScanMenu, setShowScanMenu] = useState(false);
-  
-  // === NOUVEAU : État pour le générateur QR ===
   const [showQRGenerator, setShowQRGenerator] = useState(false);
-  
-  // === NOUVEAU : État pour la connexion admin ===
   const [loggingIn, setLoggingIn] = useState(false);
 
   useEffect(() => {
@@ -80,7 +75,6 @@ export default function App() {
     })();
   }, []);
 
-  // === VÉRIFICATION DU RÔLE UTILISATEUR ===
   useEffect(() => {
     (async () => {
       try {
@@ -197,36 +191,45 @@ export default function App() {
     setEditing(null);
   };
 
-  // === FONCTION DE CONNEXION ADMIN (MODIFIÉE) ===
   const handleAdminLogin = async () => {
     setLoggingIn(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: 'admin@minicaiss.tn', 
-      password: 'Admin2026!', 
-    });
-    
-    if (error) {
-      alert('Erreur de connexion: ' + error.message);
-      setLoggingIn(false);
-    } else {
-      alert('Connexion réussie ! Bascule vers l\'espace Admin...');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: 'admin@minicaiss.tn', 
+        password: 'Admin2026!', 
+      });
+      
+      if (error) {
+        alert('Erreur: ' + error.message);
+        setLoggingIn(false);
+        return;
+      }
+      
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: superAdmin } = await supabase
+        const { data: superAdmin, error: adminError } = await supabase
           .from('super_admins')
           .select('id')
           .eq('user_id', user.id)
           .eq('is_active', true)
           .single();
         
-        if (superAdmin) {
+        if (superAdmin && !adminError) {
           setUserRole('super_admin');
         } else {
           setUserRole('merchant');
+          alert('Compte non reconnu comme admin');
         }
       }
+    } catch (e) {
+      alert('Erreur: ' + e.message);
     }
     setLoggingIn(false);
+  };
+
+  const handleAdminLogout = async () => {
+    await supabase.auth.signOut();
+    setUserRole('merchant');
   };
 
   const report = useMemo(() => { let cash = 0, credit = 0, cost = 0; sales.forEach((s) => { if (s.type === 'cash') cash += s.total; else credit += s.total; cost += s.cost || 0; }); return { count: sales.length, cash, credit, total: cash + credit, margin: cash + credit - cost }; }, [sales]);
@@ -276,7 +279,6 @@ export default function App() {
     </View>
   );
 
-  // === ÉCRAN DE CHARGEMENT ===
   if (roleLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -286,35 +288,31 @@ export default function App() {
     );
   }
 
-  // === REDIRECTION SUPER-ADMIN ===
   if (userRole === 'super_admin') {
-    return <SuperAdminDashboard />;
+    return <SuperAdminDashboard onLogout={handleAdminLogout} />;
   }
 
-  // === GÉNÉRATEUR QR CODE ===
   if (showQRGenerator) {
     return <QRCodeGenerator products={products} lang={lang} onClose={() => setShowQRGenerator(false)} />;
   }
 
-  // === INTERFACE MARCHAND NORMALE ===
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={[styles.header, { flexDirection: rowDir }]}>
+      {/* === EN-TÊTE AMÉLIORÉ SUR 2 LIGNES === */}
+      <View style={styles.header}>
         <Text style={styles.title}>{t.appTitle}</Text>
-        <View style={[styles.headerButtons, { flexDirection: rowDir }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.headerButtonsContainer}>
           <TouchableOpacity onPress={() => setShowReport(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.report}</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowSorties(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>{lang === 'ar' ? 'المخرجات' : 'Sorties'}</Text></TouchableOpacity>
           <TouchableOpacity onPress={openScanner} style={styles.headerBtn}><Text style={styles.headerBtnText}>{t.scan}</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => setShowQRGenerator(true)} style={styles.headerBtn}><Text style={styles.headerBtnText}>QR</Text></TouchableOpacity>
-          
-          {/* === BOUTON DE CONNEXION ADMIN === */}
           <TouchableOpacity onPress={handleAdminLogin} style={[styles.headerBtn, { backgroundColor: '#EF6C00' }]}>
-            <Text style={[styles.headerBtnText, { color: '#FFF' }]}>{loggingIn ? '...' : '🔒 Admin'}</Text>
+            <Text style={[styles.headerBtnText, { color: '#FFF' }]}>{loggingIn ? '...' : '🔒'}</Text>
           </TouchableOpacity>
-          
-          <TouchableOpacity onPress={toggleLang} style={styles.langBtn}><Text style={styles.headerBtnText}>{t.language}</Text></TouchableOpacity>
-        </View>
+          <TouchableOpacity onPress={toggleLang} style={styles.langBtn}><Text style={styles.headerBtnText}>{lang === 'ar' ? 'FR' : 'عر'}</Text></TouchableOpacity>
+        </ScrollView>
       </View>
+      
       <View style={styles.totalBar}><Text style={styles.totalText}>{t.cartTotal} : {total.toFixed(3)} DT</Text><Text style={styles.stockTotalText}>{stockStats.refs} {t.refsShort} • {stockStats.totalUnits} {t.unitsShort} • {stockStats.lowCount} {t.lowStockCount}</Text></View>
       <TextInput style={[styles.searchInput, { textAlign }]} placeholder={t.searchPlaceholder} value={search} onChangeText={setSearch} />
       {recentProducts.length > 0 && search === '' && (<View style={styles.recentBox}><Text style={[styles.recentTitle, { textAlign }]}>{t.recent}</Text><View style={[styles.recentRow, { flexDirection: rowDir }]}>{recentProducts.map((p) => (<TouchableOpacity key={p.id} style={styles.recentChip} onPress={() => addToCart(p)}><Text style={styles.recentChipText} numberOfLines={1}>{p.name}</Text></TouchableOpacity>))}</View></View>)}
@@ -360,15 +358,15 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F5F5' },
   loadingText: { marginTop: 16, fontSize: 16, color: '#666' },
   safe: { flex: 1, backgroundColor: '#F5F5F5' },
-  header: { padding: 16, backgroundColor: '#2E7D32', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
-  headerButtons: { alignItems: 'center' },
-  headerBtn: { backgroundColor: '#FFF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, marginHorizontal: 3 },
-  langBtn: { backgroundColor: '#FFC107', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, marginHorizontal: 3 },
-  headerBtnText: { color: '#2E7D32', fontWeight: 'bold', fontSize: 12 },
-  totalBar: { backgroundColor: '#388E3C', padding: 10, alignItems: 'center' },
-  totalText: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
-  stockTotalText: { color: '#E8F5E9', fontSize: 11, marginTop: 2 },
+  header: { padding: 10, backgroundColor: '#2E7D32' },
+  title: { color: '#FFF', fontSize: 18, fontWeight: 'bold', textAlign: 'center', marginBottom: 6 },
+  headerButtonsContainer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  headerBtn: { backgroundColor: '#FFF', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, marginHorizontal: 2 },
+  langBtn: { backgroundColor: '#FFC107', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, marginHorizontal: 2 },
+  headerBtnText: { color: '#2E7D32', fontWeight: 'bold', fontSize: 11 },
+  totalBar: { backgroundColor: '#388E3C', padding: 8, alignItems: 'center' },
+  totalText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+  stockTotalText: { color: '#E8F5E9', fontSize: 10, marginTop: 2 },
   searchInput: { backgroundColor: '#FFF', margin: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DDD' },
   recentBox: { paddingHorizontal: 8, paddingBottom: 4 },
   recentTitle: { fontSize: 12, color: '#666', marginBottom: 4 },
@@ -389,7 +387,7 @@ const styles = StyleSheet.create({
   productStock: { fontSize: 11, color: '#666' },
   stockAlert: { color: '#D32F2F', fontWeight: 'bold' },
   editBtn: { backgroundColor: '#1976D2', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginHorizontal: 3 },
-  editBtnText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+  editBtnText: { color: '#FFF', fontSize: 12, fontWeight: 'bold' },
   plusBtn: { backgroundColor: '#2E7D32', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   plusBtnSmall: { backgroundColor: '#2E7D32', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   plusBtnText: { color: '#FFF', fontSize: 18, fontWeight: 'bold', lineHeight: 20 },
