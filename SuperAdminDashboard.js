@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Linking } from 'react-native';
 import { supabase } from './supabase';
 
-export default function SuperAdminDashboard() {
+export default function SuperAdminDashboard({ onLogout }) {
   const [merchants, setMerchants] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -13,7 +13,6 @@ export default function SuperAdminDashboard() {
   const loadMerchants = async () => {
     try {
       setLoading(true);
-      // Requête avec les VRAIS noms de colonnes
       const { data, error } = await supabase
         .from('merchants')
         .select('id, shop_name, owner_name, email, created_at')
@@ -28,6 +27,30 @@ export default function SuperAdminDashboard() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    Alert.alert(
+      'Déconnexion',
+      'Voulez-vous vraiment quitter l\'espace admin ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Se déconnecter',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await supabase.auth.signOut();
+              if (onLogout) {
+                onLogout();
+              }
+            } catch (error) {
+              Alert.alert('Erreur', 'Impossible de se déconnecter');
+            }
+          }
+        }
+      ]
+    );
   };
 
   const handleContact = (email) => {
@@ -68,16 +91,26 @@ export default function SuperAdminDashboard() {
         <ActivityIndicator size="large" color="#2E7D32" />
         <Text style={styles.loadingText}>Chargement des marchands...</Text>
       </View>
-      );
+    );
   }
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Dashboard Super-Admin</Text>
-        <Text style={styles.headerSubtitle}>{merchants.length} marchand(s) enregistré(s)</Text>
+        <View style={styles.headerTop}>
+          <View style={styles.headerTextContainer}>
+            <Text style={styles.headerTitle}>Dashboard Super-Admin</Text>
+            <Text style={styles.headerSubtitle}>{merchants.length} marchand(s) enregistré(s)</Text>
+          </View>
+          
+          {/* === BOUTON DE DÉCONNEXION === */}
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <Text style={styles.logoutButtonText}>🚪 Quitter</Text>
+          </TouchableOpacity>
+        </View>
+        
         <TouchableOpacity style={styles.refreshBtn} onPress={loadMerchants}>
-          <Text style={styles.refreshText}>🔄 Actualiser</Text>
+          <Text style={styles.refreshText}>🔄 Actualiser la liste</Text>
         </TouchableOpacity>
       </View>
 
@@ -104,8 +137,12 @@ export default function SuperAdminDashboard() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f3f4f6' },
   header: { backgroundColor: '#ffffff', padding: 20, paddingTop: 50, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerTextContainer: { flex: 1 },
   headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1f2937' },
   headerSubtitle: { fontSize: 14, color: '#6b7280', marginTop: 4 },
+  logoutButton: { backgroundColor: '#ef4444', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, marginLeft: 10 },
+  logoutButtonText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
   refreshBtn: { marginTop: 12, backgroundColor: '#2E7D32', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, alignSelf: 'flex-start' },
   refreshText: { color: '#fff', fontSize: 14, fontWeight: 'bold' },
   listContent: { padding: 16 },
