@@ -15,26 +15,25 @@ export default function SuperAdminDashboard() {
 
   const loadMerchants = async () => {
     try {
+      // Requête simplifiée pour isoler le problème
       const { data, error } = await supabase
         .from('merchants')
-        .select(`
-          id,
-          business_name,
-          email,
-          subscriptions (
-            id,
-            status,
-            end_date,
-            subscription_plans (name)
-          )
-        `)
-        .order('created_at', { ascending: false });
+        .select('id, business_name, email')
+        .order('id', { ascending: false }); // On trie par id au cas où created_at n'existe pas
 
-      if (error) throw error;
+      if (error) {
+        console.error('Erreur Supabase brute:', error);
+        throw new Error(error.message);
+      }
+      
       setMerchants(data || []);
     } catch (error) {
       console.error('Erreur chargement marchands:', error);
-      Alert.alert('Erreur', 'Impossible de charger la liste des marchands');
+      // ⚠️ C'est ici la modification cruciale : on affiche le VRAI message d'erreur
+      Alert.alert(
+        'Erreur Détaillée', 
+        error.message || 'Impossible de charger la liste des marchands'
+      );
     } finally {
       setLoading(false);
     }
@@ -57,12 +56,12 @@ export default function SuperAdminDashboard() {
                 .eq('merchant_id', merchantId)
                 .eq('status', 'active');
 
-              if (error) throw error;
+              if (error) throw new Error(error.message);
               
               Alert.alert('Succès', 'Abonnement suspendu');
               loadMerchants();
             } catch (error) {
-              Alert.alert('Erreur', 'Impossible de suspendre');
+              Alert.alert('Erreur', error.message || 'Impossible de suspendre');
             }
           }
         }
@@ -78,12 +77,12 @@ export default function SuperAdminDashboard() {
         .eq('merchant_id', merchantId)
         .eq('status', 'suspended');
 
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       
       Alert.alert('Succès', 'Abonnement réactivé');
       loadMerchants();
     } catch (error) {
-      Alert.alert('Erreur', 'Impossible de réactiver');
+      Alert.alert('Erreur', error.message || 'Impossible de réactiver');
     }
   };
 
@@ -98,23 +97,23 @@ export default function SuperAdminDashboard() {
 
   const getStatusText = (status) => {
     const statusMap = {
-      fr: { active: 'Actif', suspended: 'Suspendu', expired: 'Expiré', cancelled: 'Annulé' },
-      ar: { active: 'نشط', suspended: 'معلق', expired: 'منتهي', cancelled: 'ملغي' }
+      fr: { active: 'Actif', suspended: 'Suspendu', expired: 'Expiré', cancelled: 'Annulé', inactive: 'Inactif' },
+      ar: { active: 'نشط', suspended: 'معلق', expired: 'منتهي', cancelled: 'ملغي', inactive: 'غير نشط' }
     };
     return statusMap[lang]?.[status] || status;
   };
 
   const renderMerchant = ({ item }) => {
-    const subscription = item.subscriptions?.[0];
-    const status = subscription?.status || 'inactive';
-    const planName = subscription?.subscription_plans?.name || 'Aucun';
-    const endDate = subscription?.end_date ? new Date(subscription.end_date).toLocaleDateString() : '-';
+    // Pour l'instant, on affiche des valeurs par défaut car on a simplifié la requête
+    const status = 'inactive'; 
+    const planName = 'Non configuré';
+    const endDate = '-';
 
     return (
       <View style={styles.merchantCard}>
         <View style={styles.merchantInfo}>
           <Text style={styles.merchantName}>{item.business_name || 'Épicerie'}</Text>
-          <Text style={styles.merchantEmail}>{item.email}</Text>
+          <Text style={styles.merchantEmail}>{item.email || 'Pas d\'email'}</Text>
           <View style={styles.subscriptionInfo}>
             <Text style={styles.planName}>Forfait: {planName}</Text>
             <Text style={styles.endDate}>Expire: {endDate}</Text>
@@ -125,24 +124,6 @@ export default function SuperAdminDashboard() {
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(status) }]}>
             <Text style={styles.statusText}>{getStatusText(status)}</Text>
           </View>
-          
-          {status === 'active' && (
-            <TouchableOpacity
-              style={styles.suspendButton}
-              onPress={() => handleSuspendMerchant(item.id)}
-            >
-              <Text style={styles.buttonText}>Suspendre</Text>
-            </TouchableOpacity>
-          )}
-          
-          {status === 'suspended' && (
-            <TouchableOpacity
-              style={styles.reactivateButton}
-              onPress={() => handleReactivateMerchant(item.id)}
-            >
-              <Text style={styles.buttonText}>Réactiver</Text>
-            </TouchableOpacity>
-          )}
         </View>
       </View>
     );
@@ -164,14 +145,20 @@ export default function SuperAdminDashboard() {
         <Text style={styles.headerSubtitle}>{merchants.length} marchands</Text>
       </View>
 
-      <FlatList
-        data={merchants}
-        keyExtractor={(item) => item.id}
-        renderItem={renderMerchant}
-        contentContainerStyle={styles.listContent}
-        refreshing={loading}
-        onRefresh={loadMerchants}
-      />
+      {merchants.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>Aucun marchand enregistré pour le moment.</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={merchants}
+          keyExtractor={(item) => item.id}
+          renderItem={renderMerchant}
+          contentContainerStyle={styles.listContent}
+          refreshing={loading}
+          onRefresh={loadMerchants}
+        />
+      )}
     </View>
   );
 }
@@ -182,6 +169,8 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#1f2937' },
   headerSubtitle: { fontSize: 14, color: '#6b7280', marginTop: 4 },
   listContent: { padding: 16 },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: 16, color: '#6b7280', textAlign: 'center' },
   merchantCard: { backgroundColor: '#ffffff', borderRadius: 12, padding: 16, marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2, elevation: 2 },
   merchantInfo: { marginBottom: 12 },
   merchantName: { fontSize: 18, fontWeight: '600', color: '#1f2937' },
@@ -192,8 +181,5 @@ const styles = StyleSheet.create({
   statusContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
   statusText: { color: '#ffffff', fontSize: 12, fontWeight: '600' },
-  suspendButton: { backgroundColor: '#ef4444', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  reactivateButton: { backgroundColor: '#10b981', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  buttonText: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
   loadingText: { fontSize: 16, color: '#6b7280', textAlign: 'center', marginTop: 16 },
 });
