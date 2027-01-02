@@ -191,14 +191,15 @@ export default function App() {
     setEditing(null);
   };
 
+  // === FONCTION DE CONNEXION ADMIN AVEC LES NOUVEAUX IDENTIFIANTS DE TEST ===
   const handleAdminLogin = async () => {
     setLoggingIn(true);
     try {
       alert('🔄 Étape 1 : Tentative de connexion...');
       
       const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-        email: 'admin@minicaiss.tn', 
-        password: 'Admin2026!', 
+        email: 'test@test.com',       // <-- MODIFIÉ ICI
+        password: 'test123456',       // <-- MODIFIÉ ICI
       });
       
       if (signInError) {
